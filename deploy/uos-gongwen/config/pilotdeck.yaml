@@ -1,0 +1,78 @@
+# PilotDeck 公文写作专用配置（统信 UOS + 海光 CPU + G9v3-3B）
+#
+# 部署到 ~/.pilotdeck/pilotdeck.yaml
+#
+# 设计目标：把系统提示词压到最小。默认 PilotDeck 会注入 ~24 个工具的 schema
+# （约 40KB / 10-12K tokens）和 31 个 skill 的清单（约 8-9KB），两者相加已经
+# 超过 3B 模型在 CPU 上的建议上下文窗口。本配置关闭一切与公文写作无关的能力。
+#
+# 配套环境变量（见 start-pilotdeck.sh）：
+#   PILOTDECK_BUNDLED_SKILLS_DIR=<部署目录>/skills   只暴露 gongwen-writer 一个 skill
+
+schemaVersion: 1
+
+agent:
+  model: llamacpp/gongwen-3b
+  # 3B 在 CPU 上的实用窗口。不要照搬模型标称的 131k —— KV cache 会吃光内存，
+  # 且长上下文会让每 token 生成时间显著劣化。
+  maxContextTokens: 8192
+  maxOutputTokens: 2048
+
+model:
+  providers:
+    llamacpp:
+      protocol: openai
+      # 必须带 /v1，否则端点探测会多做一次回退尝试
+      url: http://127.0.0.1:8080/v1
+      # llama-server 不校验，但 PilotDeck 要求非空
+      apiKey: "sk-local-noop"
+      # CPU 推理慢，超时给足；一篇公文可能要几分钟
+      timeoutMs: 600000
+      retry:
+        requestMaxRetries: 1
+        streamMaxRetries: 1
+        streamIdleTimeoutMs: 180000
+      models:
+        gongwen-3b:
+          displayName: "G9v3-3B 公文"
+          capabilities:
+            supportsToolUse: true
+            supportsStreaming: true
+            # 3B 模型并行工具调用不可靠
+            supportsParallelToolCalls: false
+            supportsThinking: false
+            supportsJsonSchema: false
+            supportsPromptCache: false
+            maxContextTokens: 8192
+            maxOutputTokens: 2048
+
+# ---- 以下全部为「关闭」，用于压缩输入 token 与避免无谓的模型往返 ----
+
+tools:
+  webSearch:
+    # 关闭后同时会：移除 web_search 工具 schema、把系统提示里的
+    # 「文档查阅策略」段落降级为最短变体
+    enabled: false
+
+memory:
+  # 关闭 <memory-context> 注入与每轮检索
+  enabled: false
+
+router:
+  # 关闭智能路由。开启时每轮会额外调用一次模型做 judge —— 在 CPU 上
+  # 等于把每次对话的延迟翻倍
+  enabled: false
+
+telemetry:
+  enabled: false
+
+alwaysOn:
+  enabled: false
+
+cron:
+  enabled: false
+
+gateway:
+  port: 18789
+  bindAddress: 127.0.0.1
+  idleSessionTimeoutMinutes: 30
