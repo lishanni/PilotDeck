@@ -7,7 +7,11 @@ OUT_GGUF="${OUT_GGUF:-$HOME/models/G9v3-3B-Q6_K.gguf}"
 PORT="${PORT:-8080}"
 CTX="${CTX:-8192}"
 # 线程数：物理核数。超线程核参与推理通常反而更慢（内存带宽是瓶颈）
-THREADS="${THREADS:-$(lscpu -p=Core,Socket | grep -v '^#' | sort -u | wc -l)}"
+THREADS="${THREADS:-$(lscpu -p=Core,Socket 2>/dev/null | grep -v '^#' | sort -u | wc -l | tr -d ' ')}"
+if [ -z "$THREADS" ] || [ "$THREADS" -lt 1 ] 2>/dev/null; then
+  THREADS="$(nproc 2>/dev/null || printf '1')"
+  echo "警告：无法可靠读取物理核数，回退到 nproc=$THREADS" >&2
+fi
 
 SRV="$LLAMA_DIR/build/bin/llama-server"
 test -x "$SRV" || { echo "找不到 $SRV，请先运行 01-build-llama.sh" >&2; exit 1; }

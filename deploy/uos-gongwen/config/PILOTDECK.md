@@ -13,13 +13,15 @@
 ## 起草流程
 
 ```bash
-cd ~/gongwen/skills/gongwen-writer/scripts
+# 从工作区根目录执行；部署包中的 skill 由启动脚本通过
+# PILOTDECK_BUNDLED_SKILLS_DIR 暴露给 PilotDeck。
+cd ~/gongwen
 
 # 一步到位：生成 → 内容体检 → 定向重写 → 体例规范化
-python3 pipeline.py "请起草一份关于开展安全生产检查的通知" --material-file 材料.txt
+python3 "$PILOTDECK_BUNDLED_SKILLS_DIR/gongwen-writer/scripts/pipeline.py" "请起草一份关于开展安全生产检查的通知" --material-file 材料.txt
 
 # 或分两步：先生成，再对已有文本做后处理
-cat 草稿.txt | python3 gw_cli.py -r "请起草一份关于…的通知" --check
+cat 草稿.txt | python3 "$PILOTDECK_BUNDLED_SKILLS_DIR/gongwen-writer/scripts/gw_cli.py" -r "请起草一份关于…的通知" --check
 ```
 
 ## 已知能力边界

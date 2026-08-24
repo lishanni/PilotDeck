@@ -19,13 +19,38 @@ import re, sys
 
 CN = "一二三四五六七八九十"
 
+
 def cn_num(n):
-    """1->一, 10->十, 11->十一, 21->二十一"""
-    if n <= 0: return str(n)
-    if n <= 10: return CN[n-1]
-    if n < 20: return "十" + (CN[n-11] if n > 10 else "")
-    t, o = divmod(n, 10)
-    return CN[t-1] + "十" + (CN[o-1] if o else "")
+    """1->一, 10->十, 11->十一, 21->二十一; 大于 99 使用阿拉伯数字兜底。"""
+    if n <= 0:
+        return str(n)
+    if n < 10:
+        return CN[n - 1]
+    if n < 20:
+        return "十" + (CN[n - 11] if n > 10 else "")
+    if n < 100:
+        tens, ones = divmod(n, 10)
+        return CN[tens - 1] + "十" + (CN[ones - 1] if ones else "")
+    return str(n)
+
+
+def parse_cn_num(value):
+    """解析本工具支持范围内的中文序号，无法解析时返回 None。"""
+    if not value:
+        return None
+    if value.isdigit():
+        return int(value)
+    if value == "十":
+        return 10
+    if value.startswith("十"):
+        return 10 + (CN.find(value[1:]) + 1 if value[1:] in CN else 0)
+    if "十" in value:
+        tens, ones = value.split("十", 1)
+        if tens in CN:
+            return (CN.index(tens) + 1) * 10 + (CN.index(ones) + 1 if ones else 0)
+    if value in CN:
+        return CN.index(value) + 1
+    return None
 
 def strip_inline(s):
     """剥离行内 Markdown 标记，保留文字"""
@@ -90,9 +115,9 @@ def convert(text, style="gov"):
                 # 已有编号：进入新章节须重置下级序号，否则 1./2. 会跨章节连编
                 m3 = re.match(r'^([一二三四五六七八九十]+)、', body)
                 if m3:
-                    for i, c in enumerate(CN):
-                        if c == m3.group(1)[-1]:
-                            cnt[1] = max(cnt[1], i + 1)
+                    parsed = parse_cn_num(m3.group(1))
+                    if parsed is not None:
+                        cnt[1] = max(cnt[1], parsed)
                     reset_below(1)
                 elif re.match(r'^第[一二三四五六七八九十百零\d]+[章节编]', body):
                     reset_below(1)
@@ -167,11 +192,9 @@ def convert(text, style="gov"):
         #   「一、…1.2.  二、…3.4.」跨章节连编（独立评审实测指出的体例错误）
         m2 = re.match(r'^[　\s]*([一二三四五六七八九十]+)、', s)
         if m2:
-            idx = 0
-            for i, c in enumerate(CN):
-                if c == m2.group(1)[-1]:
-                    idx = i + 1
-            cnt[1] = max(cnt[1], idx)
+            parsed = parse_cn_num(m2.group(1))
+            if parsed is not None:
+                cnt[1] = max(cnt[1], parsed)
             reset_below(1)
             last_level = 1
         # 「（一）」同理，重置其下级

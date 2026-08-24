@@ -21,16 +21,21 @@ cd deploy/uos-gongwen
 
 sudo apt-get update && sudo apt-get install -y \
   ca-certificates cmake build-essential git curl wget unzip \
-  python3 ripgrep pkg-config file binutils
+  python3 python3-venv python3-pip ripgrep pkg-config file binutils
+
+# 安装 Node.js 22（>=22.13.0 且 <23），并安装/构建 PilotDeck CLI。
+# 若 PilotDeck 已由组织镜像或离线交付包安装，可跳过对应安装命令。
+node --version
+npm install -g pilotdeck
 
 chmod +x scripts/*.sh
 
 ./scripts/01-build-llama.sh                                    # 编译（开 AVX2）
 SRC_GGUF=~/models/G9v3-3B-BF16.gguf ./scripts/02-quantize.sh   # 量化到 Q6_K
 
-mkdir -p ~/.pilotdeck
+mkdir -p ~/.pilotdeck ~/gongwen
 cp config/pilotdeck.yaml ~/.pilotdeck/pilotdeck.yaml
-cp config/PILOTDECK.md ~/gongwen/PILOTDECK.md                  # 放在工作目录
+cp config/PILOTDECK.md ~/gongwen/PILOTDECK.md                  # 放在 PilotDeck 工作目录
 
 ./scripts/03-start-llama-server.sh &                           # 启动推理服务
 ./scripts/05-verify.sh                                         # 自检
@@ -71,7 +76,9 @@ Q6_K 的 KLD 是 Q4_K_M 的 1/10，绝对值 0.0092 属基本无感知区间。�
 
 内存吃紧时可退到 Q5_K_M。**不要用 Q4_K_M** —— top-1 一致率仅 81%，近 1/5 的 token 首选发生变化。
 
-> ⚠️ 两点边界：KLD 衡量输出分布逼近度，**不等于盲评质量分**；本表未做质量盲评。另外公文场景金额/数字写错即废稿，换档后建议用 `validate.py` 重跑抗幻觉校验。
+> 量化交付必须记录源 GGUF 与目标 GGUF 的 SHA256，以及实际使用的 llama.cpp commit；`sha256sum` 命令示例见文末交付清单。
+
+> ⚠️ 两点边界：KLD 衡量输出分布逼近度，**不等于盲评质量分**；本表未做质量盲评。另外公文场景金额/数字写错即废稿，换档后应人工核验数字、金额、法规和单位名称。`validate.py` 当前提供离线规则实现，但不是面向交付人员的命令行入口，不能直接把 `python3 validate.py` 当作任意文稿校验命令。
 
 ## 3. 输入 token 精简
 
@@ -163,6 +170,6 @@ CPU 推理属低吞吐部署。参考数据（Q4_K_M 档，Q6_K 因体积增大�
 ## 7. 交付单记录项
 
 - llama.cpp commit（`01-build-llama.sh` 会打印）
-- 量化档位与源文件 SHA256
+- 量化档位、源文件与量化产物 SHA256（`sha256sum "$SRC_GGUF" "$OUT_GGUF"`）
 - `05-verify.sh` 全部通过的输出
 - 实测生成速度（tps）与单篇耗时
