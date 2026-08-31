@@ -479,6 +479,21 @@ This profile keeps the model focused on drafting and polishing official Chinese
 documents, while disabling router, memory, always-on, cron, and most unrelated
 agent tools.
 
+The gongwen skill now also includes a direct Word export command and a local
+M5 end-to-end demo:
+
+```bash
+python skills/gongwen-writer/scripts/gongwen_docx.py \
+  --input polished.txt \
+  --instruction "请起草一份关于……的通知" \
+  --output out.docx
+
+python skills/gongwen-writer/scripts/demo_m5.py \
+  --endpoint http://127.0.0.1:8080 \
+  --model g9v3-3b \
+  --render
+```
+
 **3. Start the services**
 
 ```bash

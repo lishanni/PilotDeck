@@ -15,6 +15,8 @@ description: "中文公文写作管线 —— 把小模型输出规范化为符�
 | `gw_polish.py` | 体例补全（结束语/落款/日期/元评论清除/占位符规范化） |
 | `content_check.py` | 内容问题检测（身份错位/文体错位/缺标题/占位符密度） |
 | `pipeline.py` | 完整闭环：生成 → 检查 → 定向重写 → 体例规范化 |
+| `gongwen_docx.py` | 将公文文本导出为格式化 `.docx` |
+| `demo_m5.py` | 在本机 M5 上跑通“草稿 → 模型 → 公文后处理 → Word” |
 
 ## 使用
 
@@ -30,6 +32,22 @@ out = polish(model_output, instruction, material)
 # 完整管线（需 llama-server 已启动）
 from pipeline import write_gongwen
 text, remaining_issues, retries = write_gongwen(srv, instruction, material)
+```
+
+```bash
+# 直接导出 Word
+python scripts/gongwen_docx.py \
+  --input polished.txt \
+  --instruction "请起草一份关于……的通知" \
+  --output out.docx
+```
+
+```bash
+# 本机 M5 端到端示例
+python scripts/demo_m5.py \
+  --endpoint http://127.0.0.1:8080 \
+  --model g9v3-3b \
+  --render
 ```
 
 ## 实测数据
