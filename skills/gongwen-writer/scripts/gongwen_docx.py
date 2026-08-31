@@ -206,6 +206,8 @@ def _build_docx_local(
     apply_font(title_run, font=TITLE_FONT, size_pt=TITLE_SIZE_PT, bold=True)
 
     lines = polished_text.splitlines()
+    if lines and title and _is_title_candidate(lines[0]) and lines[0].strip().lstrip("　").strip() == title:
+        lines = lines[1:]
     signature_start = _detect_signature_start(lines) if lines else None
     for idx, raw_line in enumerate(lines):
         if _is_blank(raw_line):
@@ -341,10 +343,11 @@ def _cli(argv: list[str]) -> int:
         polished_text = spec["raw_text"]
         if spec.get("polish_text", True):
             polished_text = polish(polished_text, spec.get("instruction", ""), spec.get("material", ""))
+        title = spec.get("title") or _derive_title(spec.get("instruction", ""), "公文")
         return_code_path = _build_docx_local(
             polished_text=polished_text,
             output_path=Path(spec["output_path"]).expanduser().resolve(),
-            title=spec.get("title") or _derive_title(spec.get("instruction", ""), "公文"),
+            title=title,
             author=spec.get("author", "PilotDeck"),
         )
         print(str(return_code_path))

@@ -16,7 +16,8 @@ description: "中文公文写作管线 —— 把小模型输出规范化为符�
 | `content_check.py` | 内容问题检测（身份错位/文体错位/缺标题/占位符密度） |
 | `pipeline.py` | 完整闭环：生成 → 检查 → 定向重写 → 体例规范化 |
 | `gongwen_docx.py` | 将公文文本导出为格式化 `.docx` |
-| `demo_m5.py` | 在本机 M5 上跑通“草稿 → 模型 → 公文后处理 → Word” |
+| `gongwen.py` | 独立命令：生成、导出、结构验证、可选渲染 |
+| `demo_m5.py` | 兼容旧入口，内部转到 `gongwen.py run` |
 
 ## 使用
 
@@ -44,13 +45,17 @@ python scripts/gongwen_docx.py \
 
 ```bash
 # 本机 M5 端到端示例
-python scripts/demo_m5.py \
+python scripts/gongwen.py run \
   --endpoint http://127.0.0.1:8080 \
   --model g9v3-3b \
   --render
+
+# 只验证已有 DOCX
+python scripts/gongwen.py verify \
+  --input gongwen-demo-out/gongwen-demo.docx
 ```
 
-`demo_m5.py` 默认会生成结构化验证结果：
+`gongwen.py run` 默认会生成结构化验证结果：
 
 - `gongwen-preview.txt`：从 DOCX 中直接抽取出的文字预览
 - `docx-inspect.json`：标题、段落、页边距、OOXML 概要

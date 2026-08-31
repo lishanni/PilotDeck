@@ -488,14 +488,54 @@ python skills/gongwen-writer/scripts/gongwen_docx.py \
   --instruction "请起草一份关于……的通知" \
   --output out.docx
 
-python skills/gongwen-writer/scripts/demo_m5.py \
+python skills/gongwen-writer/scripts/gongwen.py run \
   --endpoint http://127.0.0.1:8080 \
   --model g9v3-3b \
   --render
+
+python skills/gongwen-writer/scripts/gongwen.py verify \
+  --input gongwen-demo-out/gongwen-demo.docx
 ```
 
-The demo now verifies output by inspecting the DOCX structure and extracted
-text first. Rendering is optional and only for manual visual review.
+The new workflow command verifies output structurally first: it extracts text,
+inspects the DOCX package, and runs the DOCX audit before any optional render.
+Rendering is only for manual visual review.
+
+### Gongwen mode quick start
+
+1. Start a local OpenAI-compatible model server.
+
+   For example, with llama.cpp:
+
+   ```bash
+   ./llama-server -m /path/to/G9v3-3B-Q6_K.gguf --port 8080
+   ```
+
+2. Run the gongwen workflow:
+
+   ```bash
+   python skills/gongwen-writer/scripts/gongwen.py run \
+     --endpoint http://127.0.0.1:8080 \
+     --model g9v3-3b \
+     --output-dir ./gongwen-demo-out
+   ```
+
+3. Check the outputs:
+
+   - `gongwen-demo-out/gongwen-demo.docx`
+   - `gongwen-demo-out/gongwen-preview.txt`
+   - `gongwen-demo-out/docx-inspect.json`
+   - `gongwen-demo-out/docx-audit.json`
+   - `gongwen-demo-out/gongwen-report.json`
+
+4. If you already have a `.docx`, verify it directly:
+
+   ```bash
+   python skills/gongwen-writer/scripts/gongwen.py verify \
+     --input gongwen-demo-out/gongwen-demo.docx
+   ```
+
+5. Add `--render` only when you want a human visual check.
 
 **3. Start the services**
 

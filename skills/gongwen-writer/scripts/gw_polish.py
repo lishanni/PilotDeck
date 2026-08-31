@@ -316,6 +316,13 @@ def trim_incomplete_tail(text):
     t = text.rstrip()
     if not t or t[-1] in "。！？；：”」）.!?":
         return text
+    tail_lines = [line.strip() for line in t.split("\n") if line.strip()]
+    if tail_lines:
+        tail = tail_lines[-1]
+        if re.fullmatch(r'\d{2,4}\s*[xX×]?\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日', tail):
+            return text
+        if re.fullmatch(r'[一二三四五六七八九十〇零]{2,20}|[一-龥]{2,30}(?:局|委|办|部|厅|公司|中心|管理局|政府|集团|学校|医院|协会|党委|支部|委员会|办公室)', tail):
+            return text
     # 从后往前找最后一个完整句子的终止符
     for i in range(len(t) - 1, max(0, len(t) - 400), -1):
         if t[i] in "。！？":
