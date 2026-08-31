@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import os
 import re
@@ -15,19 +16,25 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gw_polish import polish
+from gw_polish import extract_date, polish
 
 
-TITLE_FONT = "Heiti SC"
-BODY_FONT = "Heiti SC"
+TITLE_FONT = "方正小标宋简体"
+BODY_FONT = "仿宋_GB2312"
+PAGE_FONT = "宋体"
+HEADER_FONT = "方正小标宋简体"
 BODY_SIZE_PT = 16
 TITLE_SIZE_PT = 22
+HEADER_SIZE_PT = 22
+PAGE_SIZE_PT = 14
 LINE_SPACING_PT = 28
 LEFT_MARGIN_CM = 2.8
 RIGHT_MARGIN_CM = 2.6
 TOP_MARGIN_CM = 3.7
 BOTTOM_MARGIN_CM = 3.5
 FIRST_LINE_INDENT_PT = 32
+RED = "C00000"
+BLACK = "000000"
 
 
 def _docx_skill_script() -> Path:
@@ -129,20 +136,156 @@ def _load_text(path_or_text: str) -> str:
     return path_or_text
 
 
+def _normalize_issue_org(issue_org: str | None, fallback: str = "通知发布单位") -> str:
+    org = (issue_org or "").strip()
+    if not org:
+        return fallback
+    return re.sub(r"\s+", "", org)
+
+
+def _derive_doc_number(issue_org: str, issue_date: str | None, serial: int = 1) -> str:
+    year = datetime.date.today().year
+    if issue_date:
+        m = re.search(r"(\d{4})\s*年", issue_date)
+        if m:
+            year = int(m.group(1))
+    return f"{issue_org}〔{year}〕{serial}号"
+
+
+def _derive_imprint_org(issue_org: str) -> str:
+    if issue_org.endswith("办公室"):
+        return issue_org
+    return f"{issue_org}办公室"
+
+
+def _replace_issue_org_placeholders(text: str, issue_org: str) -> str:
+    if not text or not issue_org:
+        return text
+    patterns = [
+        r'^[　\s]*[（(]\s*通知发布单位\s*[）)]\s*$',
+        r'^[　\s]*通知发布单位\s*$',
+        r'^[　\s]*[（(]\s*发文单位\s*[）)]\s*$',
+        r'^[　\s]*发文单位\s*$',
+    ]
+    lines = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        replaced = False
+        for pat in patterns:
+            if re.fullmatch(pat, line) or re.fullmatch(pat, stripped):
+                lines.append(issue_org)
+                replaced = True
+                break
+        if not replaced:
+            lines.append(line)
+    return "\n".join(lines)
+
+
+def _append_imprint_block(lines: list[str], imprint_org: str, imprint_date: str) -> list[str]:
+    block = ["", f"印发机关：{imprint_org}", f"印发日期：{imprint_date}"]
+    while lines and not lines[-1].strip():
+        lines.pop()
+    return lines + block
+
+
+def _ensure_issue_org_signature(text: str, issue_org: str, issue_date: str) -> str:
+    """用发文机关补齐正文落款，避免模型只写日期不写署名。"""
+    if not text or not issue_org:
+        return text
+    lines = text.splitlines()
+    nonblank = [i for i, line in enumerate(lines) if line.strip()]
+    if not nonblank:
+        return text
+
+    org_suffix = r"(局|委|办|部|厅|公司|中心|管理局|政府|集团|学校|医院|协会|党委|支部|委员会|办公室|单位)\s*$"
+    date_pat = re.compile(r"^\s*\d{2,4}\s*[xX×]?\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日\s*$")
+    date_index = None
+    for idx in nonblank[-6:]:
+        s = lines[idx].strip().lstrip("　").strip()
+        if s == issue_org or re.search(org_suffix, s):
+            if issue_date:
+                for j in reversed(nonblank[-6:]):
+                    t = lines[j].strip()
+                    if date_pat.match(t) or t == issue_date:
+                        lines[j] = issue_date
+                        break
+            return "\n".join(lines)
+        if date_pat.match(s) or (issue_date and s == issue_date):
+            date_index = idx
+
+    if date_index is not None:
+        if issue_date:
+            lines[date_index] = issue_date
+        lines.insert(date_index, issue_org)
+        return "\n".join(lines)
+
+    lines.extend(["", issue_org, issue_date])
+    return "\n".join(lines)
+
+
 def _build_docx_local(
     *,
     polished_text: str,
     output_path: Path,
     title: str,
     author: str,
+    issue_org: str,
+    doc_number: str,
+    imprint_org: str,
+    issue_date: str,
 ) -> Path:
     from docx import Document
     from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
-    from docx.shared import Cm, Pt
+    from docx.shared import Cm, Pt, RGBColor
 
-    def apply_font(run, *, font: str, size_pt: int | None = None, bold: bool | None = None) -> None:
+    def apply_border(paragraph, *, top: dict[str, str | int] | None = None, bottom: dict[str, str | int] | None = None) -> None:
+        p_pr = paragraph._p.get_or_add_pPr()
+        p_bdr = p_pr.find(qn("w:pBdr"))
+        if p_bdr is None:
+            p_bdr = OxmlElement("w:pBdr")
+            p_pr.append(p_bdr)
+
+        def _make_border(tag: str, spec: dict[str, str | int]) -> None:
+            el = p_bdr.find(qn(f"w:{tag}"))
+            if el is None:
+                el = OxmlElement(f"w:{tag}")
+                p_bdr.append(el)
+            el.set(qn("w:val"), str(spec.get("val", "single")))
+            el.set(qn("w:sz"), str(spec.get("sz", 8)))
+            el.set(qn("w:space"), str(spec.get("space", 0)))
+            el.set(qn("w:color"), str(spec.get("color", BLACK)))
+
+        if top:
+            _make_border("top", top)
+        if bottom:
+            _make_border("bottom", bottom)
+
+    def add_field(paragraph, field_code: str) -> None:
+        run = paragraph.add_run()
+        begin = OxmlElement("w:fldChar")
+        begin.set(qn("w:fldCharType"), "begin")
+        instr = OxmlElement("w:instrText")
+        instr.set(qn("xml:space"), "preserve")
+        instr.text = field_code
+        separate = OxmlElement("w:fldChar")
+        separate.set(qn("w:fldCharType"), "separate")
+        end = OxmlElement("w:fldChar")
+        end.set(qn("w:fldCharType"), "end")
+        run._r.append(begin)
+        run._r.append(instr)
+        run._r.append(separate)
+        run._r.append(end)
+
+    def apply_font(
+        run,
+        *,
+        font: str,
+        size_pt: int | None = None,
+        bold: bool | None = None,
+        color: str | None = None,
+    ) -> None:
         run.font.name = font
         r_pr = run._element.get_or_add_rPr()
         r_fonts = r_pr.rFonts
@@ -164,6 +307,8 @@ def _build_docx_local(
             run.font.size = Pt(size_pt)
         if bold is not None:
             run.bold = bold
+        if color is not None:
+            run.font.color.rgb = RGBColor.from_string(color)
 
     def make_paragraph(doc: Document, text: str = "", *, align=WD_ALIGN_PARAGRAPH.LEFT):
         p = doc.add_paragraph()
@@ -176,6 +321,7 @@ def _build_docx_local(
         return p
 
     doc = Document()
+    doc.settings.odd_and_even_pages_header_footer = True
     for section in doc.sections:
         section.page_width = Cm(21)
         section.page_height = Cm(29.7)
@@ -183,6 +329,9 @@ def _build_docx_local(
         section.bottom_margin = Cm(BOTTOM_MARGIN_CM)
         section.left_margin = Cm(LEFT_MARGIN_CM)
         section.right_margin = Cm(RIGHT_MARGIN_CM)
+        section.header_distance = Cm(1.0)
+        section.footer_distance = Cm(1.2)
+        section.different_first_page_header_footer = True
 
     normal = doc.styles["Normal"]
     normal.font.name = BODY_FONT
@@ -197,14 +346,63 @@ def _build_docx_local(
     props.subject = "GB/T 9704-2012 公文"
     props.comments = "Generated by gongwen-writer"
 
+    first_section = doc.sections[0]
+    first_header = first_section.first_page_header
+    header_title = first_header.add_paragraph()
+    header_title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    header_title.paragraph_format.space_before = Pt(0)
+    header_title.paragraph_format.space_after = Pt(0)
+    header_title.paragraph_format.line_spacing = Pt(24)
+    header_title.paragraph_format.line_spacing_rule = WD_LINE_SPACING.EXACTLY
+    header_title_run = header_title.add_run(f"{issue_org}文件")
+    apply_font(header_title_run, font=HEADER_FONT, size_pt=HEADER_SIZE_PT, color=RED)
+
+    header_no = first_header.add_paragraph()
+    header_no.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    header_no.paragraph_format.space_before = Pt(0)
+    header_no.paragraph_format.space_after = Pt(0)
+    header_no.paragraph_format.line_spacing = Pt(20)
+    header_no.paragraph_format.line_spacing_rule = WD_LINE_SPACING.EXACTLY
+    header_no_run = header_no.add_run(doc_number)
+    apply_font(header_no_run, font=BODY_FONT, size_pt=BODY_SIZE_PT)
+
+    header_rule = first_header.add_paragraph()
+    header_rule.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    header_rule.paragraph_format.space_before = Pt(0)
+    header_rule.paragraph_format.space_after = Pt(0)
+    header_rule.paragraph_format.line_spacing = Pt(1)
+    header_rule.paragraph_format.line_spacing_rule = WD_LINE_SPACING.EXACTLY
+    header_rule.add_run(" ")
+    apply_border(header_rule, bottom={"color": RED, "sz": 10, "space": 1})
+
+    def add_footer(section_footer, align):
+        p = section_footer.add_paragraph()
+        p.alignment = align
+        p.paragraph_format.space_before = Pt(0)
+        p.paragraph_format.space_after = Pt(0)
+        p.paragraph_format.line_spacing = Pt(18)
+        p.paragraph_format.line_spacing_rule = WD_LINE_SPACING.EXACTLY
+        p.add_run(" ")
+        add_field(p, "PAGE")
+        for run in p.runs:
+            apply_font(run, font=PAGE_FONT, size_pt=PAGE_SIZE_PT)
+        return p
+
+    add_footer(first_section.first_page_footer, WD_ALIGN_PARAGRAPH.RIGHT)
+    add_footer(first_section.footer, WD_ALIGN_PARAGRAPH.RIGHT)
+    add_footer(first_section.even_page_footer, WD_ALIGN_PARAGRAPH.LEFT)
+
     title_p = doc.add_paragraph()
     title_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    title_p.paragraph_format.space_before = Pt(12)
     title_p.paragraph_format.space_after = Pt(12)
     title_p.paragraph_format.line_spacing = Pt(LINE_SPACING_PT)
     title_p.paragraph_format.line_spacing_rule = WD_LINE_SPACING.EXACTLY
     title_run = title_p.add_run(title)
-    apply_font(title_run, font=TITLE_FONT, size_pt=TITLE_SIZE_PT, bold=True)
+    apply_font(title_run, font=TITLE_FONT, size_pt=TITLE_SIZE_PT, color=BLACK)
 
+    polished_text = _replace_issue_org_placeholders(polished_text, issue_org)
+    polished_text = _ensure_issue_org_signature(polished_text, issue_org, issue_date)
     lines = polished_text.splitlines()
     if lines and title and _is_title_candidate(lines[0]) and lines[0].strip().lstrip("　").strip() == title:
         lines = lines[1:]
@@ -238,6 +436,20 @@ def _build_docx_local(
         for run in p.runs:
             apply_font(run, font=BODY_FONT, size_pt=BODY_SIZE_PT)
 
+    imprint_block = _append_imprint_block([], imprint_org, issue_date)
+    for raw_line in imprint_block:
+        if not raw_line.strip():
+            spacer = make_paragraph(doc)
+            spacer.paragraph_format.space_after = Pt(0)
+            continue
+        p = make_paragraph(doc, raw_line, align=WD_ALIGN_PARAGRAPH.LEFT)
+        if raw_line.startswith("印发机关："):
+            p.paragraph_format.space_before = Pt(6)
+            p.paragraph_format.space_after = Pt(0)
+            apply_border(p, top={"color": BLACK, "sz": 8, "space": 0})
+        for run in p.runs:
+            apply_font(run, font=BODY_FONT, size_pt=BODY_SIZE_PT)
+
     output_path.parent.mkdir(parents=True, exist_ok=True)
     doc.save(str(output_path))
     return output_path
@@ -250,6 +462,10 @@ def _build_docx_via_docx_env(
     material: str,
     title: str | None,
     author: str,
+    issue_org: str,
+    doc_number: str,
+    imprint_org: str,
+    issue_date: str,
     output_path: Path,
     polish_text: bool,
 ) -> Path:
@@ -262,6 +478,10 @@ def _build_docx_via_docx_env(
             "material": material,
             "title": title,
             "author": author,
+            "issue_org": issue_org,
+            "doc_number": doc_number,
+            "imprint_org": imprint_org,
+            "issue_date": issue_date,
             "output_path": str(output_path),
             "polish_text": polish_text,
         }
@@ -288,6 +508,10 @@ def build_gongwen_docx(
     material: str = "",
     title: str | None = None,
     author: str = "PilotDeck",
+    issue_org: str | None = None,
+    doc_number: str | None = None,
+    imprint_org: str | None = None,
+    issue_date: str | None = None,
     polish_text: bool = True,
 ) -> Path:
     output = Path(output_path).expanduser().resolve()
@@ -304,12 +528,21 @@ def build_gongwen_docx(
         else:
             title = _derive_title(instruction, fallback="公文")
 
+    issue_org = _normalize_issue_org(issue_org)
+    issue_date = issue_date or extract_date(instruction, material)
+    doc_number = (doc_number or "").strip() or _derive_doc_number(issue_org, issue_date)
+    imprint_org = (imprint_org or "").strip() or _derive_imprint_org(issue_org)
+
     try:
         return _build_docx_local(
             polished_text=polished,
             output_path=output,
             title=title,
             author=author,
+            issue_org=issue_org,
+            doc_number=doc_number,
+            imprint_org=imprint_org,
+            issue_date=issue_date,
         )
     except ModuleNotFoundError:
         return _build_docx_via_docx_env(
@@ -318,6 +551,10 @@ def build_gongwen_docx(
             material=material,
             title=title,
             author=author,
+            issue_org=issue_org,
+            doc_number=doc_number,
+            imprint_org=imprint_org,
+            issue_date=issue_date,
             output_path=output,
             polish_text=polish_text,
         )
@@ -331,6 +568,10 @@ def _cli(argv: list[str]) -> int:
     parser.add_argument("--material", default="", help="Optional supporting material")
     parser.add_argument("--title", default=None, help="Force the document title")
     parser.add_argument("--author", default="PilotDeck")
+    parser.add_argument("--issue-org", default=None, help="发文机关名称；默认用“通知发布单位”占位")
+    parser.add_argument("--doc-no", default=None, help="发文字号；默认按“发文机关〔年份〕1号”生成")
+    parser.add_argument("--imprint-org", default=None, help="版记中的印发机关；默认用“发文机关办公室”")
+    parser.add_argument("--issue-date", default=None, help="成文/印发日期；默认从输入抽取，抽不到则用当天")
     parser.add_argument("--no-polish", action="store_true", help="Skip gongwen post-processing")
     parser.add_argument("--internal-build", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--spec", help=argparse.SUPPRESS)
@@ -344,11 +585,19 @@ def _cli(argv: list[str]) -> int:
         if spec.get("polish_text", True):
             polished_text = polish(polished_text, spec.get("instruction", ""), spec.get("material", ""))
         title = spec.get("title") or _derive_title(spec.get("instruction", ""), "公文")
+        issue_org = _normalize_issue_org(spec.get("issue_org"), fallback="通知发布单位")
+        issue_date = spec.get("issue_date") or extract_date(spec.get("instruction", ""), spec.get("material", ""))
+        doc_number = (spec.get("doc_number") or "").strip() or _derive_doc_number(issue_org, issue_date)
+        imprint_org = (spec.get("imprint_org") or "").strip() or _derive_imprint_org(issue_org)
         return_code_path = _build_docx_local(
             polished_text=polished_text,
             output_path=Path(spec["output_path"]).expanduser().resolve(),
             title=title,
             author=spec.get("author", "PilotDeck"),
+            issue_org=issue_org,
+            doc_number=doc_number,
+            imprint_org=imprint_org,
+            issue_date=issue_date,
         )
         print(str(return_code_path))
         return 0
@@ -365,6 +614,10 @@ def _cli(argv: list[str]) -> int:
         material=material,
         title=args.title,
         author=args.author,
+        issue_org=args.issue_org,
+        doc_number=args.doc_no,
+        imprint_org=args.imprint_org,
+        issue_date=args.issue_date,
         polish_text=not args.no_polish,
     )
     print(path)

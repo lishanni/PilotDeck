@@ -491,6 +491,8 @@ python skills/gongwen-writer/scripts/gongwen_docx.py \
 python skills/gongwen-writer/scripts/gongwen.py run \
   --endpoint http://127.0.0.1:8080 \
   --model g9v3-3b \
+  --issue-org 通知发布单位 \
+  --issue-date 2026年8月31日 \
   --render
 
 python skills/gongwen-writer/scripts/gongwen.py verify \
@@ -517,6 +519,8 @@ Rendering is only for manual visual review.
    python skills/gongwen-writer/scripts/gongwen.py run \
      --endpoint http://127.0.0.1:8080 \
      --model g9v3-3b \
+     --issue-org 通知发布单位 \
+     --issue-date 2026年8月31日 \
      --output-dir ./gongwen-demo-out
    ```
 

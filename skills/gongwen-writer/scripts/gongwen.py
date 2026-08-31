@@ -165,6 +165,10 @@ def _run_workflow(args: argparse.Namespace) -> dict[str, object]:
         instruction=instruction,
         material=material,
         author=args.author,
+        issue_org=args.issue_org,
+        doc_number=args.doc_no,
+        imprint_org=args.imprint_org,
+        issue_date=args.issue_date,
         polish_text=False,
     )
 
@@ -217,6 +221,10 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--material-file")
     run.add_argument("--output-dir", default="./gongwen-demo-out")
     run.add_argument("--author", default="PilotDeck")
+    run.add_argument("--issue-org", default=None, help="发文机关名称；默认用“通知发布单位”占位")
+    run.add_argument("--doc-no", default=None, help="发文字号；默认按“发文机关〔年份〕1号”生成")
+    run.add_argument("--imprint-org", default=None, help="版记中的印发机关；默认用“发文机关办公室”")
+    run.add_argument("--issue-date", default=None, help="成文/印发日期；默认从输入抽取，抽不到则用当天")
     run.add_argument("--max-retry", type=int, default=1)
     run.add_argument("--render", action="store_true", help="Also render PNG/PDF for manual visual review")
 

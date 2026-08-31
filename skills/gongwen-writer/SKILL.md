@@ -48,6 +48,8 @@ python scripts/gongwen_docx.py \
 python scripts/gongwen.py run \
   --endpoint http://127.0.0.1:8080 \
   --model g9v3-3b \
+  --issue-org 通知发布单位 \
+  --issue-date 2026年8月31日 \
   --render
 
 # 只验证已有 DOCX
@@ -60,6 +62,8 @@ python scripts/gongwen.py verify \
 - `gongwen-preview.txt`：从 DOCX 中直接抽取出的文字预览
 - `docx-inspect.json`：标题、段落、页边距、OOXML 概要
 - `docx-audit.json`：Word 结构审计结果
+
+当前版本已在 DOCX 层补齐第一页版头、发文字号、红色分隔线、页码页脚和版记块；正文字体按 GB/T 9704-2012 常用规范字体名输出。
 
 `--render` 只用于人工目检，不再作为通过条件。
 
