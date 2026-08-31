@@ -494,6 +494,9 @@ python skills/gongwen-writer/scripts/demo_m5.py \
   --render
 ```
 
+The demo now verifies output by inspecting the DOCX structure and extracted
+text first. Rendering is optional and only for manual visual review.
+
 **3. Start the services**
 
 ```bash

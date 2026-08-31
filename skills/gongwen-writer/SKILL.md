@@ -50,6 +50,14 @@ python scripts/demo_m5.py \
   --render
 ```
 
+`demo_m5.py` 默认会生成结构化验证结果：
+
+- `gongwen-preview.txt`：从 DOCX 中直接抽取出的文字预览
+- `docx-inspect.json`：标题、段落、页边距、OOXML 概要
+- `docx-audit.json`：Word 结构审计结果
+
+`--render` 只用于人工目检，不再作为通过条件。
+
 ## 实测数据
 
 ### 机器指标（50 题 holdout，开发时未见过）

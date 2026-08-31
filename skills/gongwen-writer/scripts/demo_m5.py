@@ -75,6 +75,70 @@ def _render_docx(docx_path: Path, out_dir: Path) -> dict[str, object]:
     }
 
 
+def _inspect_docx(docx_path: Path, out_dir: Path) -> dict[str, object]:
+    docx_script = Path(__file__).resolve().parents[2] / "docx" / "scripts" / "docx.sh"
+    inspect_path = out_dir / "docx-inspect.json"
+    audit_path = out_dir / "docx-audit.json"
+    inspect_run = subprocess.run(
+        [
+            "bash",
+            str(docx_script),
+            "inspect",
+            "--input",
+            str(docx_path),
+            "--out",
+            str(inspect_path),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    audit_run = subprocess.run(
+        [
+            "bash",
+            str(docx_script),
+            "audit",
+            "--input",
+            str(docx_path),
+            "--out",
+            str(audit_path),
+            "--profile",
+            "accessible",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    inspect = json.loads(inspect_path.read_text(encoding="utf-8"))
+    audit = json.loads(audit_path.read_text(encoding="utf-8"))
+
+    preview_lines: list[str] = []
+    preview_lines.append(f"标题: {inspect.get('metadata', {}).get('title', '')}")
+    preview_lines.append(f"作者: {inspect.get('metadata', {}).get('author', '')}")
+    preview_lines.append("")
+    preview_lines.append("段落预览:")
+    for item in inspect.get("paragraphs", [])[:30]:
+        text = str(item.get("text", "")).strip()
+        if not text:
+            continue
+        location = item.get("location", "")
+        preview_lines.append(f"- [{location}] {text}")
+    preview_text = "\n".join(preview_lines).rstrip() + "\n"
+    preview_path = out_dir / "gongwen-preview.txt"
+    preview_path.write_text(preview_text, encoding="utf-8")
+
+    return {
+        "inspect": inspect,
+        "audit": audit,
+        "preview_text": str(preview_path),
+        "inspect_stdout": inspect_run.stdout.strip(),
+        "inspect_stderr": inspect_run.stderr.strip(),
+        "audit_stdout": audit_run.stdout.strip(),
+        "audit_stderr": audit_run.stderr.strip(),
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run a gongwen end-to-end demo on M5.")
     parser.add_argument("--endpoint", default=os.environ.get("GONGWEN_BASE_URL", "http://127.0.0.1:8080"))
@@ -85,7 +149,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--material-file")
     parser.add_argument("--output-dir", default="./gongwen-demo-out")
     parser.add_argument("--author", default="PilotDeck")
-    parser.add_argument("--render", action="store_true")
+    parser.add_argument("--render", action="store_true", help="Also render PNG/PDF for manual visual review")
     args = parser.parse_args(argv)
 
     instruction = _read_text(args.instruction_file, default=args.instruction)
@@ -127,6 +191,7 @@ def main(argv: list[str] | None = None) -> int:
         polish_text=False,
     )
     report["docx"] = str(docx_path)
+    report["verification"] = _inspect_docx(docx_path, out_dir)
 
     if args.render:
         report["render"] = _render_docx(docx_path, out_dir)
