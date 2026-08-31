@@ -12,6 +12,7 @@ import {
   type AgentSession,
   type CreateAgentSessionOptions,
 } from "../agent/index.js";
+import { buildGongwenSystemPrompt, GONGWEN_SKILL_ALLOWLIST, isGongwenProfile } from "../agent/runtime/gongwenProfile.js";
 import { resolveRoutedModelMaxContextTokens } from "../agent/runtime/modelContextWindow.js";
 import {
   AutoCompactionPolicy,
@@ -22,6 +23,7 @@ import {
   DEFAULT_PROTECTED_TOOL_RESULT_NAMES,
   InstructionDiscovery,
   MicroCompactionEngine,
+  FilteredExtensionResolver,
   PluginRuntimeExtensionResolver,
   SnipEngine,
   TokenAccountingRuntime,
@@ -684,9 +686,11 @@ class ProjectRuntimeRegistry {
     }
 
     const snapshot = loadPilotConfig({ projectRoot, env: this.options.env });
+    const gongwenProfile = isGongwenProfile(snapshot.config.agent.profile);
     const model = this.options.modelFactory
       ? this.options.modelFactory(snapshot)
       : createModelRuntime(snapshot.config.model);
+    const builtinPlugins = loadBuiltinPlugins();
     const tokenAccounting = new TokenAccountingRuntime({
       modelConfig: snapshot.config.model,
     });
@@ -694,10 +698,15 @@ class ProjectRuntimeRegistry {
       projectRoot,
       pilotHome: this.options.pilotHome,
       builtinSkillsRoot: this.options.builtinSkillsRoot,
-      builtinPlugins: loadBuiltinPlugins(),
-      builtinPluginsEnabled: snapshot.config.extension.builtinPluginsEnabled,
+      builtinPlugins,
+      builtinPluginsEnabled: {
+        ...snapshot.config.extension.builtinPluginsEnabled,
+        ...(gongwenProfile ? Object.fromEntries(builtinPlugins.map((plugin) => [plugin.name, false])) : {}),
+      },
     });
-    const routerConfig = ensureRouterConfig(snapshot.config.router, snapshot.config.agent.model);
+    const routerConfig = gongwenProfile
+      ? { enabled: false }
+      : ensureRouterConfig(snapshot.config.router, snapshot.config.agent.model);
     const router = createRouterRuntime(routerConfig, {
       modelRuntime: model,
       now: this.options.now,
@@ -712,15 +721,23 @@ class ProjectRuntimeRegistry {
     });
     const webSearchConfig = snapshot.config.tools?.webSearch;
     const tools = createBuiltinRegistry({
-      backgroundTasks: { runtime: backgroundTasks },
-      readSkill: {
-        loader: (name) => pluginRuntime.loadSkillPrompt(name),
-        lister: () => pluginRuntime.getAllSkills(),
-      },
+      backgroundTasks: gongwenProfile ? false : { runtime: backgroundTasks },
+      readSkill: gongwenProfile
+        ? {
+            loader: (name) =>
+              isAllowedGongwenSkill(name)
+                ? pluginRuntime.loadSkillPrompt(name)
+                : Promise.resolve(undefined),
+            lister: () => pluginRuntime.getAllSkills().filter((skill) => isAllowedGongwenSkill(skill.name)),
+          }
+        : {
+            loader: (name) => pluginRuntime.loadSkillPrompt(name),
+            lister: () => pluginRuntime.getAllSkills(),
+          },
       // Pass the YAML-configured web-search provider through to the built-in
       // `web_search` tool. When absent, the tool may infer GLM/Tavily from
       // provider-specific environment variables.
-      ...(webSearchConfig?.enabled === false
+      ...(gongwenProfile || webSearchConfig?.enabled === false
         ? { webSearch: false as const }
         : webSearchConfig
           ? {
@@ -732,19 +749,35 @@ class ProjectRuntimeRegistry {
               },
             }
           : {}),
+      ...(gongwenProfile
+        ? {
+            webFetch: false as const,
+            agent: false as const,
+            structuredOutput: false as const,
+            askUserQuestion: false as const,
+            planMode: false as const,
+          }
+        : {}),
     });
+    if (gongwenProfile) {
+      for (const name of ["send_attachment", "todo_write", "edit_notebook", "execute_code"]) {
+        tools.unregister(name);
+      }
+    }
     for (const tool of this._extraTools) {
       tools.register(tool);
     }
 
-    const memory = createEdgeClawMemoryProviderFromConfig({
-      config: snapshot.config.memory,
-      modelConfig: snapshot.config.model,
-      agentModel: snapshot.config.agent.model.id,
-      projectRoot,
-      now: this.options.now,
-      telemetry: this.options.telemetry,
-    });
+    const memory = gongwenProfile
+      ? undefined
+      : createEdgeClawMemoryProviderFromConfig({
+          config: snapshot.config.memory,
+          modelConfig: snapshot.config.model,
+          agentModel: snapshot.config.agent.model.id,
+          projectRoot,
+          now: this.options.now,
+          telemetry: this.options.telemetry,
+        });
 
     const runtime: ProjectRuntime = {
       projectRoot,
@@ -1040,7 +1073,15 @@ class ProjectRuntimeRegistry {
       );
     }
     const lifecycle = new LifecycleRuntime(hookRuntime);
-    const extension = new PluginRuntimeExtensionResolver(runtime.pluginRuntime);
+    const gongwenProfile = isGongwenProfile(runtime.snapshot.config.agent.profile);
+    const baseExtension = new PluginRuntimeExtensionResolver(runtime.pluginRuntime);
+    const extension = gongwenProfile
+      ? new FilteredExtensionResolver(baseExtension, {
+          commands: [],
+          skills: [...GONGWEN_SKILL_ALLOWLIST],
+          mcpServers: [],
+        })
+      : baseExtension;
     const projectRoot = runtime.projectRoot;
     const memoryResolver = runtime.memory;
     const now = this.options.now;
@@ -1131,17 +1172,18 @@ class ProjectRuntimeRegistry {
         runtime.snapshot.config.agent.model.provider,
         runtime.snapshot.config.agent.model.model,
       );
-      const instructionDiscovery = new InstructionDiscovery(
-        projectRoot,
-        projectRoot,
-        this.options.pilotHome,
-      );
       const contextRuntime = new DefaultContextRuntime({
         extension,
         projectRoot,
         memoryResolver,
         memoryRetrievalTimeoutMs: runtime.snapshot.config.memory?.retrievalTimeoutMs,
-        instructionDiscovery,
+        instructionDiscovery: gongwenProfile
+          ? undefined
+          : new InstructionDiscovery(
+              projectRoot,
+              projectRoot,
+              this.options.pilotHome,
+            ),
         toolResultBudget,
         tokenBudget,
         compactionEngine,
@@ -1254,6 +1296,7 @@ class ProjectRuntimeRegistry {
     sessionKey: string,
   ): CreateAgentSessionOptions["config"] {
     const agent = runtime.snapshot.config.agent;
+    const gongwenProfile = isGongwenProfile(agent.profile);
     const override = this._sessionOverrides?.get(sessionKey);
     const permissionMode = override?.permissionMode ?? this.options.permissionMode;
     const cwd = override?.cwd ?? runtime.projectRoot;
@@ -1281,7 +1324,7 @@ class ProjectRuntimeRegistry {
     }
     maxOutputTokens = readPositiveIntegerEnv(this.options.env.PILOTDECK_MAX_OUTPUT_TOKENS)
       ?? agent.maxOutputTokens
-      ?? maxOutputTokens;
+      ?? (gongwenProfile ? Math.min(maxOutputTokens ?? 1024, 1024) : maxOutputTokens);
     return {
       provider: agent.model.provider,
       model: agent.model.model,
@@ -1291,8 +1334,10 @@ class ProjectRuntimeRegistry {
       jsonSelfCorrect: true,
       subagentTimeoutMs: agent.subagents?.timeoutMs,
       maxContextTokens,
+      maxContextMessages: gongwenProfile ? 12 : undefined,
       maxOutputTokens,
-      thinking: agent.thinking,
+      systemPrompt: gongwenProfile ? buildGongwenSystemPrompt(agent.model) : undefined,
+      thinking: gongwenProfile ? undefined : agent.thinking,
       permissionContext: createDefaultPermissionContext({
         cwd,
         mode: permissionMode,
@@ -1439,6 +1484,10 @@ function readPositiveIntegerEnv(value: string | undefined): number | undefined {
   const parsed = Number.parseInt(value.trim(), 10);
   if (!Number.isFinite(parsed) || parsed <= 0) return undefined;
   return Math.floor(parsed);
+}
+
+function isAllowedGongwenSkill(name: string): boolean {
+  return GONGWEN_SKILL_ALLOWLIST.includes(name as (typeof GONGWEN_SKILL_ALLOWLIST)[number]);
 }
 
 export function buildBrowserUseArgs(

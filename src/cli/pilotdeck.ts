@@ -15,6 +15,7 @@ import {
   type SkillMigrationItem,
   type SkillMigrationSourceKind,
 } from "../extension/skills/index.js";
+import { isGongwenProfile } from "../agent/runtime/gongwenProfile.js";
 import { loadPilotConfig, resolvePilotHome } from "../pilot/index.js";
 import { createLocalGateway } from "./createLocalGateway.js";
 import { startPilotDeckServer } from "./pilotdeckServer.js";
@@ -35,6 +36,7 @@ async function main(argv = process.argv.slice(2)): Promise<void> {
       env, pilotHome,
       enabled: snapshot.config.telemetry?.enabled,
     });
+    const gongwenProfile = isGongwenProfile(snapshot.config.agent.profile);
 
     // Apply proxy from config (env-based proxy from top-level installGlobalProxy
     // takes precedence; this fills in when only pilotdeck.yaml has a proxy).
@@ -102,8 +104,8 @@ async function main(argv = process.argv.slice(2)): Promise<void> {
       });
     }
 
-    alwaysOn = buildAlwaysOn(snapshot.config.alwaysOn);
-    cron = buildCron(snapshot.config.cron);
+    alwaysOn = gongwenProfile ? undefined : buildAlwaysOn(snapshot.config.alwaysOn);
+    cron = gongwenProfile ? undefined : buildCron(snapshot.config.cron);
 
     const {
       gateway, configStore, dispose: disposeGateway,
@@ -113,7 +115,7 @@ async function main(argv = process.argv.slice(2)): Promise<void> {
       pilotHome,
       env,
       fallbackProjectRoot: pilotHome,
-      extraTools: [...(alwaysOn?.getTools() ?? []), ...(cron?.getTools() ?? [])],
+      extraTools: gongwenProfile ? [] : [...(alwaysOn?.getTools() ?? []), ...(cron?.getTools() ?? [])],
       sessionOverrides,
       cron,
       telemetry,
@@ -123,7 +125,7 @@ async function main(argv = process.argv.slice(2)): Promise<void> {
       gateway,
       pilotHome,
       sessionOverrides,
-      alwaysOnConfig: snapshot.config.alwaysOn,
+      alwaysOnConfig: gongwenProfile ? undefined : snapshot.config.alwaysOn,
       telemetry,
       onTurnEvent: (sessionKey, channelKey, event) => {
         deferredBroadcast?.("always-on:turn-event", { sessionKey, channelKey, event });
@@ -135,7 +137,7 @@ async function main(argv = process.argv.slice(2)): Promise<void> {
       await alwaysOn.start();
     }
     updateSubsystems({
-      extraTools: [...(alwaysOn?.getTools() ?? []), ...(cron?.getTools() ?? [])],
+      extraTools: gongwenProfile ? [] : [...(alwaysOn?.getTools() ?? []), ...(cron?.getTools() ?? [])],
       sessionOverrides,
       cron,
       alwaysOnApply: alwaysOn
@@ -179,6 +181,7 @@ async function main(argv = process.argv.slice(2)): Promise<void> {
           );
       }
 
+      if (gongwenProfile) return;
       if (!aoChanged && !cronChanged) return;
 
       reloadChain = reloadChain

@@ -458,6 +458,27 @@ model:
         qwen3:0.6b: {}
 ```
 
+For the document-writing scenario in this branch, you can switch the agent into a
+lean “gongwen” profile:
+
+```yaml
+schemaVersion: 1
+agent:
+  profile: gongwen
+  model: ollama/qwen3:0.6b
+model:
+  providers:
+    ollama:
+      protocol: openai
+      url: http://localhost:11434/v1
+      models:
+        qwen3:0.6b: {}
+```
+
+This profile keeps the model focused on drafting and polishing official Chinese
+documents, while disabling router, memory, always-on, cron, and most unrelated
+agent tools.
+
 **3. Start the services**
 
 ```bash

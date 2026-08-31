@@ -142,6 +142,10 @@ export {
   type McpServerInstruction,
 } from "./extension/ExtensionResolver.js";
 export {
+  FilteredExtensionResolver,
+  type ExtensionAllowlist,
+} from "./extension/FilteredExtensionResolver.js";
+export {
   PluginRuntimeExtensionResolver,
   type PluginRuntimeLike,
 } from "./extension/PluginRuntimeExtensionResolver.js";

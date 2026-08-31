@@ -16,6 +16,7 @@ export type V2Provider = {
 
 export type PilotDeckConfig = {
   agent?: {
+    profile?: "default" | "gongwen";
     model?: string;
     maxContextTokens?: number;
     subagents?: { default?: string };

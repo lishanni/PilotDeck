@@ -62,6 +62,7 @@ export type PilotAgentModelSelection = {
 };
 
 export type PilotAgentConfig = {
+  profile?: "default" | "gongwen";
   model: PilotAgentModelSelection;
   /**
    * Override the model catalog's context window size (tokens). When set,

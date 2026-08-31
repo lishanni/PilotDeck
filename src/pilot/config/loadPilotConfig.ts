@@ -345,6 +345,7 @@ function parseAgent(
     throw new Error("Unreachable after fatal agent config diagnostic.");
   }
 
+  const profile = parseAgentProfile(rawAgent.profile, diagnostics);
   const model = parseAgentModelSelection(rawAgent.model, "agent.model", modelConfig, diagnostics);
   const subagents = parseAgentSubagents(rawAgent.subagents, diagnostics);
   const maxContextTokens = readOptionalPositiveInteger(rawAgent.maxContextTokens, "agent.maxContextTokens");
@@ -363,12 +364,34 @@ function parseAgent(
   throwConfigErrorIfFatal(diagnostics);
 
   return {
+    ...(profile ? { profile } : {}),
     model,
     ...(maxContextTokens !== undefined ? { maxContextTokens } : {}),
     ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
     ...(thinking ? { thinking } : {}),
     ...(subagents ? { subagents } : {}),
   };
+}
+
+function parseAgentProfile(
+  value: unknown,
+  diagnostics: PilotConfigDiagnostic[],
+): PilotAgentConfig["profile"] | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (value === "default" || value === "gongwen") {
+    return value;
+  }
+  diagnostics.push({
+    code: "CONFIG_AGENT_PROFILE_INVALID",
+    severity: "fatal",
+    message: "agent.profile must be \"default\" or \"gongwen\".",
+    path: "agent.profile",
+    recoverable: false,
+  });
+  throwConfigErrorIfFatal(diagnostics);
+  throw new Error("Unreachable after fatal agent profile diagnostic.");
 }
 
 function parseAgentThinking(value: unknown): PilotAgentConfig["thinking"] | undefined {
