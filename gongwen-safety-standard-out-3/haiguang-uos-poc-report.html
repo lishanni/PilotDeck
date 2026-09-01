@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>海光 UOS × PilotDeck × G9v3 公文 PoC 初步报告</title>
+  <style>
+    :root{
+      --red:#b51212;
+      --ink:#1f2328;
+      --muted:#667085;
+      --paper:#fffdf9;
+      --bg:#f4efe8;
+      --line:#e7dfd6;
+      --soft:#faf7f2;
+      --ok:#136f43;
+      --warn:#99600f;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family:PingFang SC, Microsoft YaHei, sans-serif;
+      color:var(--ink);
+      background:linear-gradient(180deg,#f7f2ec,#ece6de);
+    }
+    .wrap{max-width:1180px;margin:0 auto;padding:28px 18px 44px}
+    .paper{
+      background:var(--paper);
+      border:1px solid #e8ded4;
+      border-radius:18px;
+      box-shadow:0 18px 44px rgba(76,46,18,.08);
+      overflow:hidden;
+    }
+    .top{padding:28px 36px 18px;border-bottom:1px solid var(--line)}
+    .kicker{color:var(--red);font-weight:700;letter-spacing:.12em;font-size:13px}
+    h1{margin:10px 0 8px;font-size:30px;line-height:1.3}
+    .sub{color:var(--muted);font-size:14px;line-height:1.75}
+    .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+    .chip{
+      padding:6px 10px;border:1px solid var(--line);border-radius:999px;
+      background:#fff;font-size:12px;color:#444;
+    }
+    .content{padding:28px 36px 38px}
+    .section{margin-bottom:28px}
+    .section h2{
+      margin:0 0 12px;font-size:18px;display:flex;align-items:center;gap:10px
+    }
+    .section h2::before{
+      content:"";width:10px;height:10px;border-radius:999px;background:var(--red);display:inline-block
+    }
+    .callout{
+      background:#fff6f6;border:1px solid #efcaca;border-left:4px solid var(--red);
+      border-radius:12px;padding:14px 16px;line-height:1.85
+    }
+    .grid{display:grid;grid-template-columns:1.08fr .92fr;gap:18px}
+    .card{
+      background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;
+    }
+    .summary{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px}
+    .metric{
+      background:linear-gradient(180deg,#fff,#fff8f2);border:1px solid var(--line);
+      border-radius:14px;padding:14px
+    }
+    .metric .label{color:var(--muted);font-size:12px;margin-bottom:6px}
+    .metric .value{font-size:22px;font-weight:700}
+    .metric .small{color:#666;font-size:12px;line-height:1.6;margin-top:4px}
+    table{width:100%;border-collapse:collapse;font-size:14px}
+    th,td{padding:10px 8px;border-bottom:1px solid #eee6dc;vertical-align:top;line-height:1.65}
+    th{background:#fcfaf7;text-align:left;color:#4d4d4d}
+    .tag-ok{color:var(--ok);font-weight:700}
+    .tag-warn{color:var(--warn);font-weight:700}
+    .bullet{margin:10px 0 0 20px;line-height:1.9}
+    .flow{
+      display:grid;grid-template-columns:repeat(7,1fr);gap:10px;margin-top:12px
+    }
+    .step{
+      position:relative;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 12px 10px;
+      min-height:116px
+    }
+    .step .n{
+      position:absolute;top:-10px;left:12px;width:22px;height:22px;border-radius:50%;
+      background:var(--red);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px
+    }
+    .step .t{font-weight:700;margin:10px 0 6px}
+    .step .d{font-size:13px;line-height:1.6;color:#555}
+    .note{
+      background:#f8fbf7;border:1px solid #dcead6;border-radius:12px;padding:14px 16px;line-height:1.8
+    }
+    .preview{
+      margin-top:12px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#fff
+    }
+    .preview img{display:block;width:100%;height:auto}
+    .codebox{
+      background:#111;color:#eee;border-radius:12px;padding:12px 14px;overflow:auto;
+      font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.65
+    }
+    .footer{
+      padding:18px 36px 28px;border-top:1px solid var(--line);color:var(--muted);
+      font-size:12px;line-height:1.75
+    }
+    details{margin-top:10px}
+    summary{cursor:pointer;color:#2f5d9b}
+    @media (max-width: 980px){
+      .grid,.summary,.flow{grid-template-columns:1fr}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="paper">
+      <div class="top">
+        <div class="kicker">PilotDeck · G9v3 · 海光/UOS 公文 PoC</div>
+        <h1>海光硬件 + 统信OS + PilotDeck + G9v3<br/>初步 PoC 报告</h1>
+        <div class="sub">
+          本报告基于前期部署文档、当前样例输出与客户提出的“公文草稿 → 瘦身智能体 → 结构化补全 → Word 交付”流程整理。
+          <br/>当前写作时间：2026-09-01；样例文档印发日期：2026-08-31。
+        </div>
+        <div class="chips">
+          <span class="chip">目标环境：海光 4 号 / 3450 / 统信OS / 默认无 NPU</span>
+          <span class="chip">模型：G9v3-3B / GGUF / Q6_K</span>
+          <span class="chip">执行端：本地 OpenAI 兼容服务</span>
+          <span class="chip">Agent：PilotDeck gongwen profile</span>
+          <span class="chip">交付物：.docx + 结构校验</span>
+        </div>
+      </div>
+
+      <div class="content">
+        <div class="section">
+          <h2>一、先说结论</h2>
+          <div class="callout">
+            1）当前链路已经打通“公文草稿 → PilotDeck 公文模式 → G9v3 结构化改写 → 规则后处理 → Word 生成 → 版式校验”的端到端闭环。<br/>
+            2）在海光 / 统信OS / 无 NPU 的客户目标场景下，这条路线是可落地的；当前验证采用本地量化 GGUF，不依赖云端 GPU。<br/>
+            3）就本 PoC 而言，<b>PilotDeck + G9v3</b> 是合理主线：能力边界已收缩到公文相关任务，确定性后处理负责格式，模型主要负责内容组织。
+          </div>
+
+          <div class="summary">
+            <div class="metric">
+              <div class="label">验证闭环</div>
+              <div class="value">已跑通</div>
+              <div class="small">草稿输入、模型改写、后处理、DOCX 导出、结构审计。</div>
+            </div>
+            <div class="metric">
+              <div class="label">模型形态</div>
+              <div class="value">Q6_K</div>
+              <div class="small">适合先把效率和部署性跑通，再逐步做精度迭代。</div>
+            </div>
+            <div class="metric">
+              <div class="label">Agent 形态</div>
+              <div class="value">瘦身</div>
+              <div class="small">仅保留 gongwen-writer / docx，去掉通用 Agent 背景噪声。</div>
+            </div>
+            <div class="metric">
+              <div class="label">结构校验</div>
+              <div class="value">通过</div>
+              <div class="small">DOCX 结构审计 passed，仅保留 2 条非致命 warning。</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section grid">
+          <div class="card">
+            <h2>二、客户流程与当前实现对齐</h2>
+            <div class="note">下面按客户给出的流程图，映射到当前实现中的对应环节。</div>
+            <div class="flow">
+              <div class="step"><div class="n">1</div><div class="t">用户输入</div><div class="d">公文草稿 / 要点 / 规范要求，作为 instruction + material 进入流水线。</div></div>
+              <div class="step"><div class="n">2</div><div class="t">PilotDeck 公文模式</div><div class="d">只保留公文相关能力，减少 router、memory、always-on 等无关上下文。</div></div>
+              <div class="step"><div class="n">3</div><div class="t">G9v3 改写</div><div class="d">负责结构化补全、语气规范化、正文成稿。</div></div>
+              <div class="step"><div class="n">4</div><div class="t">规则后处理</div><div class="d">体例补全、结束语、落款、日期、编号、元评论清理。</div></div>
+              <div class="step"><div class="n">5</div><div class="t">Word 生成</div><div class="d">落成真正的 .docx 文件，而不是只输出纯文本。</div></div>
+              <div class="step"><div class="n">6</div><div class="t">版式校验</div><div class="d">先 inspect / audit，再决定是否需要人工目检。</div></div>
+              <div class="step"><div class="n">7</div><div class="t">最终交付</div><div class="d">输出可直接打开的公文 Word 文档，适合客户 PoC 演示。</div></div>
+            </div>
+            <details>
+              <summary>查看客户原始流程图（Mermaid 版本）</summary>
+              <div class="codebox" style="margin-top:10px;">
+flowchart LR
+    A[用户输入\n公文草稿 / 要点 / 规范要求] --> B[PilotDeck 公文模式\n瘦身智能体：只保留公文相关能力]
+    B --> C[G9v3\n结构化改写 / 补全 / 规范化]
+    C --> D[规则后处理\n国标模板映射 / 格式修正 / 字段检查]
+    D --> E[Word 生成\n输出 .docx]
+    E --> F[版式校验\nGB/T 9704-2012 检查]
+    F --> G[最终交付\n可直接打开的公文 Word 文档]
+
+    F -- 不合规 / 缺项 --> C
+              </div>
+            </details>
+          </div>
+
+          <div class="card">
+            <h2>三、当前 PoC 证据</h2>
+            <table>
+              <thead>
+                <tr><th style="width:32%">证据</th><th>结论</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>海光虚拟机部署</td><td>已实际部署成功，可跑通 G9v3 与 PilotDeck 的链路。</td></tr>
+                <tr><td>M5 本机复现</td><td>已在本机跑通端到端公文样例，用于回归验证。</td></tr>
+                <tr><td>DOCX 结构审计</td><td><span class="tag-ok">passed</span>，当前仅有 metadata / headings 两条 warning。</td></tr>
+                <tr><td>样例文件</td><td>已输出真实 .docx，而非仅文本或截图。</td></tr>
+                <tr><td>当前代码基线</td><td>以公文后处理和版式导出为主线，适合继续迭代。</td></tr>
+              </tbody>
+            </table>
+
+            <div style="height:12px"></div>
+            <div class="note">
+              当前版本最重要的意义，不是“模型单独写得多神”，而是证明了：
+              <b>本地量化模型 + 瘦身 Agent + 确定性后处理</b> 可以稳定输出可交付的 Word 公文。
+            </div>
+          </div>
+        </div>
+
+        <div class="section grid">
+          <div class="card">
+            <h2>四、哪些步骤已经自动化</h2>
+            <table>
+              <thead><tr><th style="width:30%">环节</th><th style="width:16%">状态</th><th>说明</th></tr></thead>
+              <tbody>
+                <tr><td>草稿输入 / 材料接入</td><td class="tag-ok">自动化</td><td>instruction + material 直接进入流水线。</td></tr>
+                <tr><td>模型调用</td><td class="tag-ok">自动化</td><td>OpenAI 兼容接口直连本地模型服务。</td></tr>
+                <tr><td>内容检查</td><td class="tag-ok">自动化</td><td>检查身份错位、缺标题、元评论等问题。</td></tr>
+                <tr><td>体例后处理</td><td class="tag-ok">自动化</td><td>补结束语、落款、日期、分级编号、占位符规范化。</td></tr>
+                <tr><td>DOCX 导出</td><td class="tag-ok">自动化</td><td>生成可直接打开的 .docx 文件。</td></tr>
+                <tr><td>结构验证</td><td class="tag-ok">自动化</td><td>inspect + audit 先于人工截图复核。</td></tr>
+                <tr><td>可视化预览</td><td class="tag-warn">半自动</td><td>仅用于人工确认，不作为唯一通过条件。</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="card">
+            <h2>五、哪些地方仍然硬编码 / 临时规则化</h2>
+            <table>
+              <thead><tr><th style="width:30%">项</th><th style="width:16%">状态</th><th>说明</th></tr></thead>
+              <tbody>
+                <tr><td>发文机关 / 文号</td><td class="tag-warn">暂定规则</td><td>当前使用默认占位或规则推导，后续应接真实组织数据源。</td></tr>
+                <tr><td>字体字号</td><td class="tag-warn">硬编码</td><td>为了稳定输出，标题 / 正文 / 页码使用固定字号。</td></tr>
+                <tr><td>页边距与版头布局</td><td class="tag-warn">硬编码</td><td>当前按国标样式固定到 A4 页面参数。</td></tr>
+                <tr><td>样例输入内容</td><td class="tag-warn">硬编码</td><td>本次演示用的草稿是固定样例，不是用户实时输入。</td></tr>
+                <tr><td>元数据清理</td><td class="tag-warn">仍需增强</td><td>audit 仍能看到 personal-metadata 警告。</td></tr>
+                <tr><td>版记精确落位</td><td class="tag-warn">仍需增强</td><td>已生成版记块，但底部对齐还需进一步打磨。</td></tr>
+                <tr><td>semantic headings</td><td class="tag-warn">仍需增强</td><td>当前长文档还没有真正的 Heading 样式。</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="section grid">
+          <div class="card">
+            <h2>六、为什么仍然优先推 PilotDeck + G9v3</h2>
+            <ul class="bullet">
+              <li>模型职责清晰：G9v3 主要承担内容组织、结构化改写与补全；格式靠后处理兜底。</li>
+              <li>Agent 已经瘦身：gongwen profile 只保留 gongwen-writer / docx，减少无关上下文膨胀。</li>
+              <li>部署路径符合客户约束：海光 / 统信OS / 默认无 NPU 的桌面场景，优先考虑本地量化模型。</li>
+              <li>输出已经落到 Word 级别，便于客户现场直接打开查看，而不是停留在聊天结果。</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h2>七、样式截图</h2>
+            <div class="note">下面这张图是当前样例文档的本机渲染截图，显示标题、正文、落款与版记的样式效果。</div>
+            <div class="preview">
+              <img src="./gongwen-preview-shot.png" alt="样例公文截图"/>
+            </div>
+          </div>
+        </div>
+
+        <div class="section grid">
+          <div class="card">
+            <h2>八、验证结果摘要</h2>
+            <table>
+              <thead><tr><th style="width:32%">项</th><th>结果</th></tr></thead>
+              <tbody>
+                <tr><td>题目</td><td>关于开展安全生产检查的通知</td></tr>
+                <tr><td>模型</td><td>G9v3 / 本地量化 GGUF</td></tr>
+                <tr><td>结构审计</td><td>passed</td></tr>
+                <tr><td>告警</td><td>2 条：missing-headings / personal-metadata</td></tr>
+                <tr><td>结论</td><td>初步 PoC 已成立，但距离最终产品仍需补齐元数据清理和底部版记严丝合缝。</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="card">
+            <h2>九、下一步建议</h2>
+            <ul class="bullet">
+              <li>接入真实发文机关、文号与印发信息源，替代默认占位。</li>
+              <li>清理 Word 核心元数据，消除 personal-metadata 告警。</li>
+              <li>把版记继续压到底部，并做 Word / LibreOffice 双端回归。</li>
+              <li>在海光目标机上再做一轮同口径性能复测，再固化客户话术。</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="section">
+          <h2>十、交付物路径</h2>
+          <div class="codebox">PoC 报告: /Users/lishanni/openBMB/code/PilotDeck/gongwen-safety-standard-out-3/haiguang-uos-poc-report.html
+复现文档: /Users/lishanni/openBMB/code/PilotDeck/gongwen-safety-standard-out-3/haiguang-uos-poc-repro.md
+样例 DOCX: /Users/lishanni/openBMB/code/PilotDeck/gongwen-safety-standard-out-3/安全生产检查通知.docx
+结构检查: /Users/lishanni/openBMB/code/PilotDeck/gongwen-safety-standard-out-3/docx-inspect.json / docx-audit.json
+截图: /Users/lishanni/openBMB/code/PilotDeck/gongwen-safety-standard-out-3/gongwen-preview-shot.png</div>
+        </div>
+      </div>
+
+      <div class="footer">
+        说明：本报告是“初步 PoC 报告”，不是最终产品白皮书。当前结论建立在海光虚拟机部署成功 + M5 本机样例回归的证据链上；
+        目标硬件上的最终性能和版式一致性，仍建议再做一次同口径复测。
+      </div>
+    </div>
+  </div>
+</body>
+</html>
