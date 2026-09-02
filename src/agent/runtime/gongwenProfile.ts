@@ -1,8 +1,22 @@
+import type { ToolRegistry } from "../../tool/registry/ToolRegistry.js";
+
 export const GONGWEN_PROFILE_NAME = "gongwen" as const;
 export const GONGWEN_SKILL_ALLOWLIST = ["gongwen-writer"] as const;
+/** Minimal tools needed to read source material and run the local DOCX pipeline. */
+export const GONGWEN_TOOL_ALLOWLIST = ["bash", "read_file", "write_file", "read_skill"] as const;
 
 export function isGongwenProfile(profile: unknown): profile is typeof GONGWEN_PROFILE_NAME {
   return profile === GONGWEN_PROFILE_NAME;
+}
+
+export function isAllowedGongwenTool(name: string): name is (typeof GONGWEN_TOOL_ALLOWLIST)[number] {
+  return GONGWEN_TOOL_ALLOWLIST.includes(name as (typeof GONGWEN_TOOL_ALLOWLIST)[number]);
+}
+
+export function restrictGongwenTools(registry: ToolRegistry): void {
+  for (const tool of registry.list()) {
+    if (!isAllowedGongwenTool(tool.name)) registry.unregister(tool.name);
+  }
 }
 
 export function buildGongwenSystemPrompt(input: { provider: string; model: string }): string {

@@ -138,6 +138,27 @@ def has_signature(text):
     ORG = r'(局|委|办|部|厅|公司|中心|管理局|政府|集团|学校|医院|协会|党委|支部|委员会|办公室)'
     return bool(re.search(ORG + r'\s*$', tail, re.M))
 
+def normalize_signature_org(text, expected_org):
+    """Replace a hallucinated tail organization with the explicit issuer."""
+    org = (expected_org or "").strip()
+    if not text or not org:
+        return text
+    lines = text.split("\n")
+    ORG = re.compile(r'^[　\s]*[^，。；！？:：]{2,30}(局|委|办|部|厅|公司|中心|管理局|政府|集团|学校|医院|协会|党委|支部|委员会|办公室)\s*$')
+    DATE = re.compile(r'^\s*\d{2,4}\s*[xX×]*\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日\s*$')
+    nonblank = [i for i, line in enumerate(lines) if line.strip()]
+    tail = nonblank[-8:]
+    date_idx = next((i for i in reversed(tail) if DATE.match(lines[i])), None)
+    candidates = [i for i in tail if ORG.match(lines[i])]
+    if not candidates:
+        return text
+    candidate = candidates[-1]
+    if lines[candidate].strip() != org:
+        lines[candidate] = org
+    if date_idx is not None and date_idx > candidate:
+        lines[date_idx] = lines[date_idx].strip()
+    return "\n".join(lines)
+
 def has_date_tail(text):
     lines = [l for l in text.strip().split("\n") if l.strip()]
     tail = "\n".join(lines[-4:]) if lines else ""
@@ -570,6 +591,8 @@ def polish(text, instruction="", material="", add_signature=True, do_indent=True
     if add_signature and genre not in ("讲话", "发言", "心得", "主持词", "总结"):
         org = extract_org(instruction, material)
         date = extract_date(instruction, material)
+        if org:
+            t = normalize_signature_org(t, org)
         need_org = org and not has_signature(t)
         need_date = not has_date_tail(t)
         if need_org or need_date:

@@ -454,6 +454,22 @@ docker compose up -d --build
 
 完整 Docker 配置请查看 [README_DOCKER.zh.md](README_DOCKER.zh.md)。
 
+### 本地 G9v3 Q6_K 公文模式
+
+在统信 OS 或 macOS M5（无 GPU/NPU 也可）上，可用 llama.cpp 提供 OpenAI 兼容接口，再由 `gongwen-writer` 完成后处理和 GB/T 9704-2012 Word 导出。当前公文 profile 仅开放读写材料、读取 Skill 和执行本地导出脚本所需工具，并关闭路由、记忆、后台任务、网络搜索、MCP 及通用 Agent 工具。
+
+```bash
+git checkout gongwen-g9v3-report
+pnpm install --frozen-lockfile
+pnpm run build
+
+MODEL=/path/to/G9v3-3B-Q6_K.gguf \
+LLAMA_SERVER=/path/to/llama-server \
+./scripts/run-gongwen-g9v3-q6k.sh
+```
+
+完整的 CPU 编译、PilotDeck 配置、健康检查、DOCX 审计和分页渲染步骤，请参阅 [G9v3 Q6_K 公文部署指南](docs/gongwen-uos-g9v3-q6k-deploy.md)。
+
 ---
 
 ## 🛠️ 扩展与插件 (Extension Protocol)

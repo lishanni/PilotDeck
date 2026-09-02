@@ -12,7 +12,12 @@ import {
   type AgentSession,
   type CreateAgentSessionOptions,
 } from "../agent/index.js";
-import { buildGongwenSystemPrompt, GONGWEN_SKILL_ALLOWLIST, isGongwenProfile } from "../agent/runtime/gongwenProfile.js";
+import {
+  buildGongwenSystemPrompt,
+  GONGWEN_SKILL_ALLOWLIST,
+  isGongwenProfile,
+  restrictGongwenTools,
+} from "../agent/runtime/gongwenProfile.js";
 import { resolveRoutedModelMaxContextTokens } from "../agent/runtime/modelContextWindow.js";
 import {
   AutoCompactionPolicy,
@@ -759,11 +764,7 @@ class ProjectRuntimeRegistry {
           }
         : {}),
     });
-    if (gongwenProfile) {
-      for (const name of ["send_attachment", "todo_write", "edit_notebook", "execute_code"]) {
-        tools.unregister(name);
-      }
-    }
+    if (gongwenProfile) restrictGongwenTools(tools);
     for (const tool of this._extraTools) {
       tools.register(tool);
     }
@@ -854,6 +855,9 @@ class ProjectRuntimeRegistry {
   private ensureMcpReady(runtime: ProjectRuntime): Promise<void> {
     if (runtime.mcpReady) return runtime.mcpReady;
     runtime.mcpReady = (async () => {
+      // Gongwen is intentionally closed-world: project MCP servers can expose
+      // unrelated network or automation capabilities and must not be started.
+      if (isGongwenProfile(runtime.snapshot.config.agent.profile)) return;
       try {
         const configServers = loadMcpServerConfig(runtime.projectRoot, this.options.pilotHome);
         for (const diagnostic of configServers.diagnostics) {
@@ -1025,6 +1029,11 @@ class ProjectRuntimeRegistry {
           sessionTools.unregister(name);
         }
       }
+    }
+
+    if (isGongwenProfile(runtime.snapshot.config.agent.profile)) {
+      if (sessionTools === runtime.tools) sessionTools = runtime.tools.clone();
+      restrictGongwenTools(sessionTools);
     }
 
     const availability = await filterAvailableTools(sessionTools, {

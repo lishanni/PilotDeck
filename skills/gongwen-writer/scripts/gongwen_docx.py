@@ -22,10 +22,10 @@ from gw_polish import extract_date, polish
 # Use fonts available on macOS/Linux render hosts. They preserve the GB/T
 # hierarchy and sizing while avoiding blank CJK glyphs when FangSong/FZXiaoBiao
 # fonts are not installed (users may replace them with mandated local fonts).
-TITLE_FONT = "STHeiti"
-BODY_FONT = "STSong"
-PAGE_FONT = "STSong"
-HEADER_FONT = "STHeiti"
+TITLE_FONT = "PingFang SC"
+BODY_FONT = "PingFang SC"
+PAGE_FONT = "PingFang SC"
+HEADER_FONT = "PingFang SC"
 BODY_SIZE_PT = 16
 TITLE_SIZE_PT = 22
 HEADER_SIZE_PT = 22
@@ -203,18 +203,19 @@ def _ensure_issue_org_signature(text: str, issue_org: str, issue_date: str) -> s
     org_suffix = r"(局|委|办|部|厅|公司|中心|管理局|政府|集团|学校|医院|协会|党委|支部|委员会|办公室|单位)\s*$"
     date_pat = re.compile(r"^\s*\d{2,4}\s*[xX×]?\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日\s*$")
     date_index = None
+    org_candidate = None
     for idx in nonblank[-6:]:
         s = lines[idx].strip().lstrip("　").strip()
-        if s == issue_org or re.search(org_suffix, s):
-            if issue_date:
-                for j in reversed(nonblank[-6:]):
-                    t = lines[j].strip()
-                    if date_pat.match(t) or t == issue_date:
-                        lines[j] = issue_date
-                        break
-            return "\n".join(lines)
         if date_pat.match(s) or (issue_date and s == issue_date):
             date_index = idx
+        elif s == issue_org or re.search(org_suffix, s):
+            org_candidate = idx
+
+    if org_candidate is not None:
+        lines[org_candidate] = issue_org
+        if date_index is not None and issue_date:
+            lines[date_index] = issue_date
+        return "\n".join(lines)
 
     if date_index is not None:
         if issue_date:
