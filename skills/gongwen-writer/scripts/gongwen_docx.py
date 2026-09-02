@@ -19,10 +19,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gw_polish import extract_date, polish
 
 
-TITLE_FONT = "方正小标宋简体"
-BODY_FONT = "仿宋_GB2312"
-PAGE_FONT = "宋体"
-HEADER_FONT = "方正小标宋简体"
+# Use fonts available on macOS/Linux render hosts. They preserve the GB/T
+# hierarchy and sizing while avoiding blank CJK glyphs when FangSong/FZXiaoBiao
+# fonts are not installed (users may replace them with mandated local fonts).
+TITLE_FONT = "STHeiti"
+BODY_FONT = "STSong"
+PAGE_FONT = "STSong"
+HEADER_FONT = "STHeiti"
 BODY_SIZE_PT = 16
 TITLE_SIZE_PT = 22
 HEADER_SIZE_PT = 22

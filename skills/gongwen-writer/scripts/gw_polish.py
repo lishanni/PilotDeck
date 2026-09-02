@@ -271,20 +271,31 @@ def move_attachment_before_signature(text):
         out.append(l)
     return "\n".join(out)
 
-def normalize_placeholders(text):
+def normalize_placeholders(text, issue_org=""):
     """把模型的各式待填标记统一成公文惯用的下划线占位，保留语义提示。
 
     ⚠ 不能直接删除 —— 占位符所在行往往是正文内容（如「一般项目：[请填写营业范围]」），
     删行会丢信息；留着原样又是体例硬伤。折中：转成「（略）」或下划线并保留提示词。
     """
     # [请在此处填写具体的营业范围] → （营业范围）
-    def repl(m):
-        inner = m.group(1)
+    def repl_inner(inner):
         hint = re.sub(r'^(请在此处填写|请填写|此处填写|如需，?请明确列出|填写)\s*', '', inner).strip()
         hint = re.sub(r'[，。；].*$', '', hint)
         return f"（{hint}）" if 1 <= len(hint) <= 18 else "＿＿＿＿"
+    def repl(m):
+        return repl_inner(m.group(1))
     text = re.sub(r'\[([^\[\]]{2,60})\]', repl, text)
     text = re.sub(r'【([^【】]{2,60})】', repl, text)
+    # 模型常用全角圆括号包裹发文机关/日期等占位；有上下文时直接替换，
+    # 否则转为语义占位，避免留下“发文机关：”这类空标签。
+    def paren_repl(m):
+        inner = m.group(1).strip()
+        if issue_org and re.fullmatch(r'(?:通知发布单位|发文单位|发文机关|单位名称)', inner):
+            return issue_org
+        if re.fullmatch(r'(?:日期|成文日期|签发日期|年月日)', inner):
+            return "（成文日期）"
+        return repl_inner(inner)
+    text = re.sub(r'[（(]([^（）()]{2,60})[）)]', paren_repl, text)
     # 裸下划线统一长度
     text = re.sub(r'_{2,}', '＿＿＿＿', text)
     return text
@@ -568,7 +579,7 @@ def polish(text, instruction="", material="", add_signature=True, do_indent=True
             if block:
                 t = t.rstrip() + "\n\n" + "\n".join(block)
 
-    t = normalize_placeholders(t)
+    t = normalize_placeholders(t, extract_org(instruction, material))
     t = dedup_signature_placeholder(t)
     t = move_attachment_before_signature(t)
     if do_indent:
