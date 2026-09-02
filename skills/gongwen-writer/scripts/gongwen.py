@@ -103,7 +103,7 @@ def _verify_docx(docx_path: Path, out_dir: Path) -> dict[str, object]:
             "--out",
             str(audit_path),
             "--profile",
-            "accessible",
+            "final",
         ],
         check=True,
         capture_output=True,
