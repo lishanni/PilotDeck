@@ -519,7 +519,8 @@ def build_gongwen_docx(
     polish_text: bool = True,
 ) -> Path:
     output = Path(output_path).expanduser().resolve()
-    polished = polish(text, instruction, material) if polish_text else text
+    normalized_issue_org = _normalize_issue_org(issue_org, fallback="")
+    polished = polish(text, instruction, material, issue_org=normalized_issue_org) if polish_text else text
     lines = polished.splitlines()
     nonempty = [line for line in lines if line.strip()]
     if not nonempty:
@@ -532,7 +533,7 @@ def build_gongwen_docx(
         else:
             title = _derive_title(instruction, fallback="公文")
 
-    issue_org = _normalize_issue_org(issue_org)
+    issue_org = normalized_issue_org or "通知发布单位"
     issue_date = issue_date or extract_date(instruction, material)
     doc_number = (doc_number or "").strip() or _derive_doc_number(issue_org, issue_date)
     imprint_org = (imprint_org or "").strip() or _derive_imprint_org(issue_org)
@@ -587,7 +588,12 @@ def _cli(argv: list[str]) -> int:
         spec = json.loads(Path(args.spec).read_text(encoding="utf-8"))
         polished_text = spec["raw_text"]
         if spec.get("polish_text", True):
-            polished_text = polish(polished_text, spec.get("instruction", ""), spec.get("material", ""))
+            polished_text = polish(
+                polished_text,
+                spec.get("instruction", ""),
+                spec.get("material", ""),
+                issue_org=spec.get("issue_org", "") or "",
+            )
         title = spec.get("title") or _derive_title(spec.get("instruction", ""), "公文")
         issue_org = _normalize_issue_org(spec.get("issue_org"), fallback="通知发布单位")
         issue_date = spec.get("issue_date") or extract_date(spec.get("instruction", ""), spec.get("material", ""))

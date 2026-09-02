@@ -153,6 +153,7 @@ def _run_workflow(args: argparse.Namespace) -> dict[str, object]:
         material,
         max_retry=args.max_retry,
         model=args.model,
+        issue_org=args.issue_org,
     )
     if not polished:
         return {"status": "error", "issues": issues}

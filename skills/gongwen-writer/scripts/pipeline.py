@@ -102,6 +102,7 @@ def write_gongwen(
     max_retry: int = 1,
     *,
     model: str | None = None,
+    issue_org: str | None = None,
     max_tokens: int = DEFAULT_MAX_TOKENS,
     timeout: int = DEFAULT_TIMEOUT,
 ) -> tuple[str, list[str], int]:
@@ -113,7 +114,7 @@ def write_gongwen(
         return "", [f"生成失败: {err}"], 0
 
     genre = detect_genre(instruction, raw)
-    out = polish(raw, instruction, material)
+    out = polish(raw, instruction, material, issue_org=issue_org or "")
     issues = audit(out, instruction, genre)
     retries = 0
 
@@ -127,7 +128,7 @@ def write_gongwen(
         retries += 1
         if err2 or not raw2:
             break
-        out2 = polish(raw2, instruction, material)
+        out2 = polish(raw2, instruction, material, issue_org=issue_org or "")
         issues2 = audit(out2, instruction, genre)
         if len(issues2) < len(issues):
             raw, out, issues = raw2, out2, issues2
@@ -152,6 +153,7 @@ def _cli(argv: list[str]) -> int:
     write = sub.add_parser("write", help="Generate and polish gongwen text")
     write.add_argument("--endpoint", required=True, help="OpenAI-compatible base URL or localhost port")
     write.add_argument("--model", help="Model name passed to the backend when required")
+    write.add_argument("--issue-org", help="Explicit issuer used to normalize the signature")
     write.add_argument("--instruction", default="", help="Draft instruction or prompt")
     write.add_argument("--material", help="Optional reference material or notes")
     write.add_argument("--instruction-file", help="Read the instruction from a UTF-8 file")
@@ -174,6 +176,7 @@ def _cli(argv: list[str]) -> int:
             material,
             max_retry=args.max_retry,
             model=args.model,
+            issue_org=args.issue_org,
             max_tokens=args.max_tokens,
             timeout=args.timeout,
         )

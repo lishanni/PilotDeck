@@ -563,7 +563,7 @@ def cut_degenerate_loop(text):
         return text
     return "\n".join(lines[:cut]).rstrip()
 
-def polish(text, instruction="", material="", add_signature=True, do_indent=True):
+def polish(text, instruction="", material="", add_signature=True, do_indent=True, issue_org=""):
     """完整体例处理：清洗 → 去元评论 → 补结束语 → 补落款日期 → 附件归位 → 缩进"""
     t = base_convert(text)
     if not t.strip():
@@ -589,7 +589,7 @@ def polish(text, instruction="", material="", add_signature=True, do_indent=True
     # 补落款与日期
     t = fill_date_placeholder(t, extract_date(instruction, material))
     if add_signature and genre not in ("讲话", "发言", "心得", "主持词", "总结"):
-        org = extract_org(instruction, material)
+        org = (issue_org or "").strip() or extract_org(instruction, material)
         date = extract_date(instruction, material)
         if org:
             t = normalize_signature_org(t, org)

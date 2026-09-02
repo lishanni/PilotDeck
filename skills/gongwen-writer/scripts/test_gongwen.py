@@ -9,7 +9,7 @@ from gw_polish import normalize_signature_org, polish
 
 def main() -> int:
     raw = "关于开展安全检查的通知\n\n正文。\n\n上完成部\n2026年9月2日"
-    polished = polish(raw, "请起草一份市教育局的通知", "")
+    polished = polish(raw, "请起草一份市教育局的通知", "", issue_org="市教育局")
     assert "上完成部" not in polished
     assert "市教育局" in polished
     assert "特此通知。" in polished
